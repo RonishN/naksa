@@ -1,0 +1,18 @@
+Rough plan: A map where people go to see offers, discounts, new restaurant openings, shops to explore, parks, and other things.
+
+**User experience:** People come to our map to see where new restaurants have opened in their local area, what fun activities there are to do, and which shopping places have discounts, offers, or stock clearance. If they go from our map, they will get an additional 10% extra discount.
+
+**Why this is needed:** Social media ads like Facebook, Instagram, TikTok, and YouTube have big issues:
+- The ad might be old (the algorithm might give reach to an old video).
+- The shop location might have changed.
+- Items might be out of stock.
+- The location might be unclear (same name for the location, shop name, and similar offers).
+
+Users also have to guess where to watch ads (Facebook, TikTok, website, YouTube, Instagram). We solve all these problems by integrating everything inside the map.
+
+**What we are not doing:** We are not changing the whole ad market. You will still have to make a video or poster and post it on the social media of your choice. What we are doing is putting it inside the map, where you can see when the offer starts, when it ends, and the exact location on the map.
+
+**Why this will be beneficial:** People might not be aware of your shop in the Valley (Bhaktapur, Lalitpur, Kathmandu). Target customers will come directly, and with different offers and discounts, people will visit the place.
+
+**What you can do as a shop owner:** You log in as an admin/shop owner whenever you want to add stock clearance, an offer, a discount, or an opening. You will have to set your shop type, and your location will be set. You will write in text what the offer is, the start and end dates, and what item you 
+are offering, with an image (all required). You can also add a single item you want to clear, like a shoe, with a single shoe photo (x% discount), say how many pieces there are, and mark it as sold out when it is.
