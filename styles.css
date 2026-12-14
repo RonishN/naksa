@@ -175,7 +175,7 @@ svg { display: block; }
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: bottom .25s ease;
+  transition: bottom .25s ease, opacity .2s ease;
 }
 body.detail-open .map-controls { bottom: 180px; }
 .map-btn {
@@ -187,6 +187,28 @@ body.detail-open .map-controls { bottom: 180px; }
   color: var(--blue);
 }
 .map-btn.busy svg { animation: locatePulse 1s linear infinite; }
+.map-btn.radius-btn {
+  width: 56px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
+  letter-spacing: -.01em;
+}
+.map-btn.radius-btn.active { background: var(--blue); color: #fff; }
+.radius-toggle {
+  flex: none;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.radius-toggle.active { background: var(--blue); border-color: var(--blue); color: #fff; }
 .map-toast {
   position: absolute;
   z-index: 800;
@@ -216,27 +238,44 @@ body.detail-open .map-controls { bottom: 180px; }
   padding: 8px 14px calc(12px + env(safe-area-inset-bottom));
   transition: transform .28s ease, opacity .2s ease;
 }
-.nearby-sheet { height: 248px; }
-.nearby-sheet.expanded { height: min(74vh, 680px); }
+.nearby-sheet {
+  height: 248px;
+  display: flex;
+  flex-direction: column;
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(14px, env(safe-area-inset-right));
+}
+.nearby-sheet.expanded { height: min(86vh, 760px); }
 .sheet-handle {
   display: block;
-  width: 100%; height: 22px;
+  width: 100%; height: 26px;
+  flex: none;
   position: relative;
+  touch-action: none;
 }
 .sheet-handle span {
   position: absolute;
-  top: 7px; left: 50%;
+  top: 9px; left: 50%;
   transform: translateX(-50%);
-  width: 42px; height: 4px;
+  width: 44px; height: 5px;
   border-radius: 99px;
   background: #d9d4cd;
 }
-.nearby-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 4px 10px; }
+.nearby-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  padding: 0 4px 10px;
+  touch-action: none;
+}
 .nearby-head small, .list-heading small { font-size: 10px; font-weight: 800; letter-spacing: .12em; color: var(--accent); }
 .nearby-head h2 { font-family: var(--serif); font-size: 20px; line-height: 1.1; margin-top: 2px; }
 .nearby-toggle { font-size: 13px; font-weight: 700; color: var(--blue); }
 .mobile-place-list {
-  height: calc(100% - 62px);
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -291,7 +330,7 @@ body.detail-open .map-controls { bottom: 180px; }
   pointer-events: auto;
 }
 .detail-sheet .sheet-handle { padding: 0 14px; }
-.detail-scroll { height: calc(100% - 22px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.detail-scroll { height: calc(100% - 26px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .detail-hero { position: relative; height: 195px; background: #ddd; overflow: hidden; }
 .detail-hero img { width: 100%; height: 100%; object-fit: cover; }
 .detail-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(20,27,30,.82), transparent 60%); }
@@ -339,6 +378,7 @@ body.detail-open .map-controls { bottom: 180px; }
 .fact > span { width: 28px; height: 28px; border-radius: 8px; background: #f5f1ec; display: grid; place-items: center; color: #7a8589; flex: none; }
 .fact small { display: block; font-size: 9px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #9aa3a7; margin-bottom: 2px; }
 .fact p { font-size: 13px; margin: 0; }
+.muted-inline { color: var(--blue); font-weight: 700; }
 .fact a { color: var(--blue); text-decoration: none; }
 .actions { display: flex; gap: 8px; margin-top: 14px; }
 .btn-primary, .btn-secondary { height: 46px; border-radius: 12px; font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }

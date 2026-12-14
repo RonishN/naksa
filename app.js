@@ -332,7 +332,12 @@ const state = {
   activeId: null,
   markers: new Map(),
   userMarker: null,
-  userCircle: null
+  userAccuracyCircle: null,
+  userLocation: null,
+  watchId: null,
+  radiusKm: 10,
+  nearMeOnly: false,
+  sheetState: 'half'
 };
 
 let map;
@@ -363,8 +368,45 @@ function matchesSearch(place) {
   return hay.includes(q);
 }
 
+function distanceKm(a, b) {
+  const R = 6371;
+  const dLat = (b.lat - a.lat) * Math.PI / 180;
+  const dLng = (b.lng - a.lng) * Math.PI / 180;
+  const s1 = Math.sin(dLat / 2);
+  const s2 = Math.sin(dLng / 2);
+  const aa = s1 * s1 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * s2 * s2;
+  return 2 * R * Math.atan2(Math.sqrt(aa), Math.sqrt(1 - aa));
+}
+
+function placeDistanceKm(place) {
+  if (!state.userLocation) return null;
+  return distanceKm(state.userLocation, { lat: place.lat, lng: place.lng });
+}
+
+function formatDistance(km) {
+  if (km == null || !Number.isFinite(km)) return '';
+  if (km < 1) return Math.round(km * 1000) + ' m away';
+  return km.toFixed(km < 10 ? 1 : 0) + ' km away';
+}
+
 function getVisiblePlaces() {
-  return PLACES.filter(p => matchesFilter(p) && matchesSearch(p));
+  let list = PLACES.map(p => {
+    const km = placeDistanceKm(p);
+    return { ...p, _distanceKm: km };
+  }).filter(p => matchesFilter(p) && matchesSearch(p));
+
+  if (state.nearMeOnly && state.userLocation) {
+    list = list.filter(p => p._distanceKm != null && p._distanceKm <= state.radiusKm);
+  }
+
+  list.sort((a, b) => {
+    if (a._distanceKm != null && b._distanceKm != null) return a._distanceKm - b._distanceKm;
+    if (a._distanceKm != null) return -1;
+    if (b._distanceKm != null) return 1;
+    return 0;
+  });
+
+  return list;
 }
 
 function placeCardHtml(place) {
@@ -379,7 +421,7 @@ function placeCardHtml(place) {
           <span class="place-badge ${escapeHtml(badge.className)}">${escapeHtml(badge.text)}</span>
         </div>
         <h3 class="place-name">${escapeHtml(place.name)}</h3>
-        <p class="place-area">${escapeHtml(place.area)}</p>
+        <p class="place-area">${escapeHtml(place.area)}${place._distanceKm != null ? ' · ' + escapeHtml(formatDistance(place._distanceKm)) : ''}</p>
         <p class="place-offer">✦ ${escapeHtml(place.offerTitle)}</p>
       </div>
     </article>
@@ -400,18 +442,33 @@ function bindPlaceCards(container) {
   });
 }
 
+function updateNearbyLabels() {
+  const within = state.nearMeOnly && state.userLocation;
+  const label = within ? ('Within ' + state.radiusKm + ' km') : 'NEARBY';
+  const sub = within ? 'places near you' : 'places around you';
+  const dLabel = within ? ('Within ' + state.radiusKm + ' km') : 'NEARBY';
+  const dSub = within ? ('places within ' + state.radiusKm + ' km') : 'places';
+  const el1 = $('nearbyLabel'); if (el1) el1.textContent = label;
+  const el2 = $('mobileListLabel'); if (el2) el2.textContent = sub;
+  const el3 = $('desktopNearbyLabel'); if (el3) el3.textContent = dLabel;
+  const el4 = $('desktopListLabel'); if (el4) el4.textContent = dSub;
+  const rb = $('radiusBtn'); if (rb) { rb.classList.toggle('active', !!within); const t = rb.querySelector('.radius-btn-label'); if (t) t.textContent = state.radiusKm + ' km'; }
+  const drb = $('desktopRadiusBtn'); if (drb) { drb.classList.toggle('active', !!within); drb.textContent = within ? ('Within ' + state.radiusKm + ' km ✓') : ('Within ' + state.radiusKm + ' km'); }
+}
+
 function renderList() {
   const desktop = $('placeList');
   const mobile = $('mobilePlaceList');
   const visible = getVisiblePlaces();
   const html = visible.length
     ? visible.map(placeCardHtml).join('')
-    : '<div class="empty-state"><strong>No places found</strong>Try a different search or filter.</div>';
+    : '<div class="empty-state"><strong>No places found</strong>' + (state.nearMeOnly ? 'No places within ' + state.radiusKm + ' km. Try turning off the radius filter.' : 'Try a different search or filter.') + '</div>';
 
   if (desktop) desktop.innerHTML = html;
   if (mobile) mobile.innerHTML = html;
   if ($('listCount')) $('listCount').textContent = String(visible.length);
   if ($('mobileListCount')) $('mobileListCount').textContent = String(visible.length);
+  updateNearbyLabels();
 
   bindPlaceCards(desktop);
   bindPlaceCards(mobile);
@@ -469,7 +526,7 @@ function renderDetail(place) {
       <div class="facts">
         <div class="fact">
           <span>◎</span>
-          <div><small>Find it</small><p>${escapeHtml(place.address)}</p></div>
+          <div><small>Find it</small><p>${escapeHtml(place.address)}${placeDistanceKm(place) != null ? '<br><span class="muted-inline">' + escapeHtml(formatDistance(placeDistanceKm(place))) + '</span>' : ''}</p></div>
         </div>
         <div class="fact">
           <span>◷</span>
@@ -543,7 +600,6 @@ function initMap() {
   }).addTo(map);
 
   markerLayer = L.layerGroup().addTo(map);
-  addUserDot(27.6760, 85.3470, false);
 
   PLACES.forEach(place => {
     const marker = L.marker([place.lat, place.lng], { icon: buildPinIcon(place, false) });
@@ -646,17 +702,21 @@ function getPanOffset() {
 
 function openDetail() {
   const detail = $('detailCard');
-  if (detail) detail.classList.add('open');
+  if (detail) { detail.classList.add('open'); detail.style.height = ''; }
   document.body.classList.add('detail-open');
+  if (window.innerWidth < 900) setSheetState('peek');
+  updateMapControlsForSheet();
 }
 
 function closeDetail() {
   const detail = $('detailCard');
-  if (detail) detail.classList.remove('open');
+  if (detail) { detail.classList.remove('open'); detail.style.height = ''; }
   document.body.classList.remove('detail-open');
   state.activeId = null;
   renderList();
   updateMarkerStyles();
+  if (window.innerWidth < 900 && state.sheetState === 'peek') setSheetState('half');
+  updateMapControlsForSheet();
 }
 
 function setFilter(filter) {
@@ -695,13 +755,13 @@ function showToast(msg) {
 }
 
 function addUserDot(lat, lng, accuracy) {
-  if (state.userCircle) { map.removeLayer(state.userCircle); state.userCircle = null; }
+  if (state.userAccuracyCircle) { map.removeLayer(state.userAccuracyCircle); state.userAccuracyCircle = null; }
   if (state.userMarker) { map.removeLayer(state.userMarker); state.userMarker = null; }
 
   if (accuracy && accuracy > 5) {
-    state.userCircle = L.circle([lat, lng], {
-      radius: Math.min(accuracy, 120),
-      color: '#1a73e8', weight: 1, fillColor: '#1a73e8', fillOpacity: .10, interactive: false
+    state.userAccuracyCircle = L.circle([lat, lng], {
+      radius: Math.min(accuracy, 150),
+      color: '#1a73e8', weight: 1, fillColor: '#1a73e8', fillOpacity: 0.10, interactive: false
     }).addTo(map);
   }
   state.userMarker = L.marker([lat, lng], {
@@ -711,42 +771,286 @@ function addUserDot(lat, lng, accuracy) {
   }).addTo(map).bindTooltip('You are here', { direction: 'top', offset: [0, -12], className: 'place-tooltip' });
 }
 
-function locateMe() {
+function updateRadiusRing() {
+  if (state._radiusRing) { map.removeLayer(state._radiusRing); state._radiusRing = null; }
+  if (state.nearMeOnly && state.userLocation) {
+    state._radiusRing = L.circle([state.userLocation.lat, state.userLocation.lng], {
+      radius: state.radiusKm * 1000,
+      color: '#1a73e8', weight: 1.5, opacity: 0.35, fillColor: '#1a73e8', fillOpacity: 0.05, interactive: false
+    }).addTo(map);
+  }
+}
+
+function applyLocation(lat, lng, accuracy, opts) {
+  const o = opts || {};
+  state.userLocation = { lat, lng, accuracy: accuracy || null };
+  addUserDot(lat, lng, accuracy);
+  updateRadiusRing();
+  renderList();
+  refreshMarkersForFilter();
+  updateMarkerStyles();
+  updateNearbyLabels();
+  if (o.pan) {
+    map.flyTo([lat, lng], o.zoom || 15, { duration: 0.8 });
+  }
+}
+
+function locateMe(silent) {
   const btn = $('locateBtn');
   if (!navigator.geolocation) {
-    addUserDot(27.6760, 85.3470, null);
-    map.flyTo([27.6760, 85.3470], 15, { duration: .8 });
-    showToast('Showing Koteshwor area');
+    showToast('Location is not supported on this device.');
     return;
   }
   if (btn) btn.classList.add('busy');
+
+  // If already tracking, just recenter
+  if (state.watchId != null && state.userLocation) {
+    if (btn) btn.classList.remove('busy');
+    map.flyTo([state.userLocation.lat, state.userLocation.lng], 15, { duration: 0.8 });
+    if (!silent) showToast('Centered on your location');
+    return;
+  }
+
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       if (btn) btn.classList.remove('busy');
-      const lat = pos.coords.latitude;
-      const lng = pos.coords.longitude;
-      addUserDot(lat, lng, pos.coords.accuracy);
-      map.flyTo([lat, lng], 15, { duration: .8 });
-      showToast('You are here');
+      applyLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, { pan: true, zoom: 15 });
+      if (!silent) showToast(state.nearMeOnly ? 'Showing places within ' + state.radiusKm + ' km' : 'Showing places near you');
+
+      if (state.watchId == null && navigator.geolocation.watchPosition) {
+        state.watchId = navigator.geolocation.watchPosition(
+          (p) => { applyLocation(p.coords.latitude, p.coords.longitude, p.coords.accuracy, { pan: false }); },
+          () => {},
+          { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 }
+        );
+      }
     },
     () => {
       if (btn) btn.classList.remove('busy');
-      addUserDot(27.6760, 85.3470, null);
-      map.flyTo([27.6760, 85.3470], 15, { duration: .8 });
-      showToast('Location unavailable — showing Koteshwor');
+      if (!silent) showToast('Could not get your location. Please allow location access.');
     },
-    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
   );
 }
 
-function toggleNearby(force) {
+function toggleNearMe() {
+  if (!state.userLocation) {
+    state.nearMeOnly = !state.nearMeOnly;
+    updateNearbyLabels();
+    renderList();
+    refreshMarkersForFilter();
+    if (state.nearMeOnly) locateMe();
+    return;
+  }
+  state.nearMeOnly = !state.nearMeOnly;
+  updateRadiusRing();
+  renderList();
+  refreshMarkersForFilter();
+  updateNearbyLabels();
+  if (state.nearMeOnly) {
+    map.flyTo([state.userLocation.lat, state.userLocation.lng], 13, { duration: 0.7 });
+    showToast('Showing places within ' + state.radiusKm + ' km');
+  } else {
+    showToast('Showing all places');
+    fitToVisibleMarkers();
+  }
+}
+
+function sheetHeights() {
+  const vh = window.innerHeight || 800;
+  return {
+    peek: 132,
+    half: Math.min(Math.round(vh * 0.46), 420),
+    full: Math.round(vh * 0.86)
+  };
+}
+
+function setSheetState(next, opts) {
   const sheet = $('nearbySheet');
+  if (!sheet || window.innerWidth >= 900) return;
+  const o = opts || {};
+  state.sheetState = next;
+  const h = sheetHeights()[next] || sheetHeights().half;
+  sheet.style.transition = o.dragging ? 'none' : 'height .28s cubic-bezier(.2,.8,.2,1), transform .28s cubic-bezier(.2,.8,.2,1)';
+  sheet.style.height = h + 'px';
+  sheet.classList.toggle('expanded', next === 'full');
+  sheet.classList.toggle('peek', next === 'peek');
+  sheet.dataset.state = next;
   const toggle = $('nearbyToggle');
-  if (!sheet) return;
-  const expanded = typeof force === 'boolean' ? force : !sheet.classList.contains('expanded');
-  sheet.classList.toggle('expanded', expanded);
-  if (toggle) toggle.textContent = expanded ? 'Show less' : 'See all';
-  setTimeout(() => map.invalidateSize(), 300);
+  if (toggle) toggle.textContent = next === 'full' ? 'Show less' : 'See all';
+  document.body.classList.remove('sheet-peek','sheet-half','sheet-full');
+  document.body.classList.add('sheet-' + next);
+  updateMapControlsForSheet();
+  setTimeout(() => { try { map.invalidateSize(); } catch(e){} }, 280);
+}
+
+function updateMapControlsForSheet() {
+  const controls = document.querySelector('.map-controls');
+  if (!controls) return;
+  if (window.innerWidth >= 900) {
+    controls.style.bottom = '';
+    controls.style.opacity = '';
+    controls.style.pointerEvents = '';
+    return;
+  }
+
+  const sheet = $('nearbySheet');
+  const h = sheet ? sheet.getBoundingClientRect().height : 170;
+  const detailOpen = document.body.classList.contains('detail-open');
+  const covered = detailOpen || state.sheetState === 'full' || h > window.innerHeight * 0.7;
+
+  controls.style.opacity = covered ? '0' : '1';
+  controls.style.pointerEvents = covered ? 'none' : 'auto';
+
+  if (detailOpen) {
+    controls.style.bottom = '180px';
+  } else if (state.sheetState === 'peek') {
+    controls.style.bottom = Math.min(h + 16, window.innerHeight - 220) + 'px';
+  } else {
+    controls.style.bottom = Math.min(h + 16, window.innerHeight - 190) + 'px';
+  }
+}
+
+function toggleNearby(force) {
+  if (typeof force === 'boolean') { setSheetState(force ? 'full' : 'half'); return; }
+  setSheetState(state.sheetState === 'full' ? 'half' : 'full');
+}
+
+function setupSheetDrag() {
+  const sheet = $('nearbySheet');
+  const handle = $('nearbyHandle');
+  const head = sheet ? sheet.querySelector('.nearby-head') : null;
+  if (!sheet || !handle) return;
+
+  let startY = 0, startH = 0, dragging = false, moved = false;
+
+  const onDown = (e) => {
+    if (window.innerWidth >= 900) return;
+    const onHead = handle.contains(e.target) || (head && head.contains(e.target));
+    if (!onHead) return;
+    dragging = true; moved = false;
+    startY = e.touches ? e.touches[0].clientY : e.clientY;
+    startH = sheet.getBoundingClientRect().height;
+    sheet.style.transition = 'none';
+  };
+
+  const onMove = (e) => {
+    if (!dragging) return;
+    const y = e.touches ? e.touches[0].clientY : e.clientY;
+    const dy = startY - y;
+    if (Math.abs(dy) > 6) moved = true;
+    if (!moved) return;
+    const hs = sheetHeights();
+    const nextH = Math.max(110, Math.min(hs.full + 24, startH + dy));
+    sheet.style.height = nextH + 'px';
+    updateMapControlsForSheet();
+    if (e.cancelable) e.preventDefault();
+  };
+
+  const onUp = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved) return;
+    const y = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
+    const dy = startY - y;
+    const hs = sheetHeights();
+    const currentH = sheet.getBoundingClientRect().height;
+    let target = state.sheetState;
+    if (dy > 55) target = state.sheetState === 'peek' ? 'half' : 'full';
+    else if (dy < -55) target = state.sheetState === 'full' ? 'half' : 'peek';
+    else {
+      const dPeek = Math.abs(currentH - hs.peek);
+      const dHalf = Math.abs(currentH - hs.half);
+      const dFull = Math.abs(currentH - hs.full);
+      target = dPeek <= dHalf && dPeek <= dFull ? 'peek' : (dHalf <= dFull ? 'half' : 'full');
+    }
+    setSheetState(target);
+    sheet.dataset.dragMoved = '1';
+    setTimeout(() => { sheet.dataset.dragMoved = ''; }, 450);
+  };
+
+  // Don't let the tap that ends a drag also toggle the sheet.
+  sheet.addEventListener('click', (e) => {
+    if (sheet.dataset.dragMoved === '1' && (handle.contains(e.target) || (head && head.contains(e.target)))) {
+      e.preventDefault();
+      e.stopPropagation();
+      sheet.dataset.dragMoved = '';
+    }
+  }, true);
+
+  handle.addEventListener('touchstart', onDown, { passive: true });
+  handle.addEventListener('touchmove', onMove, { passive: false });
+  handle.addEventListener('touchend', onUp);
+  if (head) {
+    head.addEventListener('touchstart', onDown, { passive: true });
+    head.addEventListener('touchmove', onMove, { passive: false });
+    head.addEventListener('touchend', onUp);
+  }
+  handle.addEventListener('mousedown', (e) => {
+    onDown(e);
+    const mm = (ev) => onMove(ev);
+    const mu = (ev) => { onUp(ev); window.removeEventListener('mousemove', mm); window.removeEventListener('mouseup', mu); };
+    window.addEventListener('mousemove', mm);
+    window.addEventListener('mouseup', mu);
+  });
+}
+
+function setupDetailDrag() {
+  const sheet = $('detailCard');
+  const handle = sheet ? sheet.querySelector('.sheet-handle') : null;
+  if (!sheet || !handle) return;
+  let startY = 0, startH = 0, dragging = false, moved = false;
+
+  const onDown = (e) => {
+    if (window.innerWidth >= 900) return;
+    dragging = true; moved = false;
+    startY = e.touches ? e.touches[0].clientY : e.clientY;
+    startH = sheet.getBoundingClientRect().height;
+    sheet.style.transition = 'none';
+  };
+  const onMove = (e) => {
+    if (!dragging) return;
+    const y = e.touches ? e.touches[0].clientY : e.clientY;
+    const dy = startY - y;
+    if (Math.abs(dy) > 6) moved = true;
+    if (!moved) return;
+    const h = Math.max(180, Math.min(window.innerHeight * 0.92, startH + dy));
+    sheet.style.height = h + 'px';
+    if (e.cancelable) e.preventDefault();
+  };
+  const onUp = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    const dy = startY - ((e.changedTouches ? e.changedTouches[0].clientY : e.clientY));
+    sheet.style.transition = '';
+    if (moved) {
+      sheet.dataset.dragMoved = '1';
+      setTimeout(() => { sheet.dataset.dragMoved = ''; }, 450);
+    }
+    if (dy < -80) { closeDetail(); return; }
+    if (dy > 80) { sheet.style.height = Math.round(window.innerHeight * 0.86) + 'px'; return; }
+    sheet.style.height = '';
+  };
+
+  // A drag must not also fire the handle's click-to-close action.
+  sheet.addEventListener('click', (e) => {
+    if (sheet.dataset.dragMoved === '1' && handle.contains(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      sheet.dataset.dragMoved = '';
+    }
+  }, true);
+
+  handle.addEventListener('touchstart', onDown, { passive: true });
+  handle.addEventListener('touchmove', onMove, { passive: false });
+  handle.addEventListener('touchend', onUp);
+  handle.addEventListener('mousedown', (e) => {
+    onDown(e);
+    const mm = (ev) => onMove(ev);
+    const mu = (ev) => { onUp(ev); window.removeEventListener('mousemove', mm); window.removeEventListener('mouseup', mu); };
+    window.addEventListener('mousemove', mm);
+    window.addEventListener('mouseup', mu);
+  });
 }
 
 function wireUI() {
@@ -781,14 +1085,26 @@ function wireUI() {
   if (detail) detail.addEventListener('click', (e) => e.stopPropagation());
 
   const locate = $('locateBtn');
-  if (locate) locate.addEventListener('click', locateMe);
+  if (locate) locate.addEventListener('click', () => locateMe(false));
+
+  const radiusBtn = $('radiusBtn');
+  if (radiusBtn) radiusBtn.addEventListener('click', toggleNearMe);
+  const desktopRadiusBtn = $('desktopRadiusBtn');
+  if (desktopRadiusBtn) desktopRadiusBtn.addEventListener('click', toggleNearMe);
 
   const listBtn = $('mobileListBtn');
-  if (listBtn) listBtn.addEventListener('click', () => { closeDetail(); toggleNearby(); });
+  if (listBtn) listBtn.addEventListener('click', () => { closeDetail(); setSheetState(state.sheetState === 'peek' ? 'half' : 'peek'); });
   const nearbyToggle = $('nearbyToggle');
-  if (nearbyToggle) nearbyToggle.addEventListener('click', () => toggleNearby());
+  if (nearbyToggle) nearbyToggle.addEventListener('click', () => setSheetState(state.sheetState === 'full' ? 'half' : 'full'));
   const nearbyHandle = $('nearbyHandle');
-  if (nearbyHandle) nearbyHandle.addEventListener('click', () => toggleNearby());
+  if (nearbyHandle) nearbyHandle.addEventListener('click', () => {
+    if (state.sheetState === 'peek') setSheetState('half');
+    else if (state.sheetState === 'half') setSheetState('full');
+    else setSheetState('half');
+  });
+
+  setupSheetDrag();
+  setupDetailDrag();
 }
 
 function isFormField(el) {
@@ -802,7 +1118,33 @@ function init() {
   initMap();
   renderList();
   updateMarkerStyles();
-  setTimeout(() => map.invalidateSize(), 200);
+  updateNearbyLabels();
+  if (window.innerWidth < 900) {
+    setSheetState('half');
+    // On mobile, ask for the real location on first load so nearby offers are relevant.
+    if (navigator.geolocation) {
+      state.nearMeOnly = true;
+      setTimeout(() => locateMe(true), 600);
+    }
+  }
+  setTimeout(() => { try { map.invalidateSize(); } catch (e) {} }, 200);
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth >= 900) {
+      const sheet = $('nearbySheet');
+      if (sheet) {
+        sheet.style.height = '';
+        sheet.style.transition = '';
+        sheet.classList.remove('peek', 'expanded');
+      }
+      document.body.classList.remove('sheet-peek', 'sheet-half', 'sheet-full');
+      const controls = document.querySelector('.map-controls');
+      if (controls) { controls.style.bottom = ''; controls.style.opacity = ''; controls.style.pointerEvents = ''; }
+    } else {
+      setSheetState(state.sheetState || 'half');
+    }
+    setTimeout(() => { try { map.invalidateSize(); } catch (e) {} }, 120);
+  });
 }
 
 document.addEventListener('DOMContentLoaded', init);

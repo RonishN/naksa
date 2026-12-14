@@ -73,10 +73,10 @@
 
       <div class="list-heading">
         <div>
-          <small>NEARBY</small>
-          <h2><span id="listCount">0</span> places</h2>
+          <small id="desktopNearbyLabel">NEARBY</small>
+          <h2><span id="listCount">0</span> <span id="desktopListLabel">places</span></h2>
         </div>
-        <span class="hint">Updated today</span>
+        <button class="radius-toggle" id="desktopRadiusBtn" type="button">Within 10 km</button>
       </div>
 
       <div class="place-list" id="placeList" aria-label="Nearby places"></div>
@@ -92,8 +92,11 @@
       <div id="map" class="map" role="application" aria-label="Map showing local offers"></div>
 
       <div class="map-controls">
-        <button class="map-btn locate" id="locateBtn" type="button" aria-label="Show my location" title="Show my location">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        <button class="map-btn locate" id="locateBtn" type="button" aria-label="Use my location" title="Use my location">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        </button>
+        <button class="map-btn radius-btn" id="radiusBtn" type="button" aria-label="Show places within 10 km" title="Within 10 km">
+          <span class="radius-btn-label">10 km</span>
         </button>
       </div>
 
@@ -110,8 +113,8 @@
         <button class="sheet-handle" id="nearbyHandle" aria-label="Expand nearby places"><span></span></button>
         <div class="nearby-head">
           <div>
-            <small>NEARBY</small>
-            <h2><span id="mobileListCount">0</span> places around you</h2>
+            <small id="nearbyLabel">NEARBY</small>
+            <h2><span id="mobileListCount">0</span> <span id="mobileListLabel">places around you</span></h2>
           </div>
           <button class="nearby-toggle" id="nearbyToggle" type="button">See all</button>
         </div>
